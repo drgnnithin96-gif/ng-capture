@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Nourishing Govandi — Card Vote Capture</title>
+<meta name="theme-color" content="#8A1522">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NG Capture">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --red:#B01C2E; --dred:#8A1522; --gold:#C79A1A; --green:#2E7D32; --navy:#1F2E5A;
+    --ink:#222; --grey:#666; --cream:#FBF7EF; --line:#E4DCC8; --moss:#EAF4EA; --pink:#F7E9EC;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:#f4f1ea; color:var(--ink);}
+  .wrap{max-width:600px; margin:0 auto; min-height:100vh; background:#fff; display:flex; flex-direction:column;}
+  header{background:var(--dred); color:#fff; padding:12px 16px; position:sticky; top:0; z-index:10;}
+  header .brand{font-size:11px; letter-spacing:1px; color:#E8C89A; font-weight:700; text-transform:uppercase;}
+  header h1{font-size:17px; margin:2px 0 0;}
+  header .sub{font-size:12px; opacity:.85; margin-top:2px;}
+  main{flex:1; padding:16px; padding-bottom:90px;}
+  .card{background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; box-shadow:0 1px 4px rgba(0,0,0,.06);}
+  label{display:block; font-size:13px; font-weight:700; color:var(--dred); margin:10px 0 4px;}
+  input,select{width:100%; padding:11px 12px; font-size:16px; border:1.5px solid var(--line); border-radius:9px; background:#fff; color:var(--ink);}
+  input:focus,select:focus{outline:none; border-color:var(--navy);}
+  .row{display:flex; gap:10px;}
+  .row > div{flex:1;}
+  .btn{display:block; width:100%; padding:15px; font-size:17px; font-weight:700; border:none; border-radius:11px; color:#fff; background:var(--red); text-align:center; cursor:pointer; margin-top:6px;}
+  .btn:active{transform:scale(.99);}
+  .btn.green{background:var(--green);}
+  .btn.navy{background:var(--navy);}
+  .btn.gold{background:var(--gold);}
+  .btn.ghost{background:#fff; color:var(--navy); border:1.5px solid var(--navy);}
+  .btn.small{padding:10px; font-size:14px;}
+  .btn[disabled]{opacity:.4;}
+  .seg{display:flex; border:2px solid var(--navy); border-radius:11px; overflow:hidden; margin-top:4px;}
+  .seg button{flex:1; padding:13px; font-size:16px; font-weight:800; border:none; background:#fff; color:var(--navy); cursor:pointer;}
+  .seg button.active{background:var(--navy); color:#fff;}
+  .pill{display:inline-block; padding:3px 10px; border-radius:20px; font-size:12px; font-weight:700;}
+  .pill.pre{background:var(--pink); color:var(--dred);}
+  .pill.post{background:var(--moss); color:var(--green);}
+  .qhead{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;}
+  .qnum{font-size:15px; font-weight:800; color:var(--red);}
+  .qprog{font-size:12px; color:var(--grey);}
+  .qtext{font-size:17px; font-weight:700; line-height:1.4; margin:6px 0 4px;}
+  .qsub{font-size:13px; color:var(--grey); font-style:italic; margin-bottom:12px;}
+  .status{font-size:13px; padding:8px 12px; border-radius:8px; margin-top:10px; text-align:center;}
+  .status.done{background:var(--moss); color:var(--green); font-weight:700;}
+  .status.todo{background:#f4f1ea; color:var(--grey);}
+  .grid{display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:6px;}
+  .qbox{border:1.5px solid var(--line); border-radius:10px; padding:10px; font-size:13px; position:relative;}
+  .qbox.captured{border-color:var(--green); background:var(--moss);}
+  .qbox .n{font-weight:800; color:var(--navy);}
+  .qbox .tick{position:absolute; top:8px; right:10px; color:var(--green); font-weight:800; display:none;}
+  .qbox.captured .tick{display:block;}
+  .thumb{width:100%; border-radius:8px; margin-top:10px; border:1px solid var(--line);}
+  .hide{display:none;}
+  .note{font-size:12px; color:var(--grey); line-height:1.5; margin-top:8px;}
+  .bignum{font-size:34px; font-weight:800; color:var(--navy); text-align:center;}
+  footer{position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--line); padding:10px 16px; max-width:600px; margin:0 auto;}
+  .toast{position:fixed; bottom:80px; left:50%; transform:translateX(-50%); background:#222; color:#fff; padding:10px 18px; border-radius:24px; font-size:14px; opacity:0; transition:opacity .25s; z-index:50; pointer-events:none;}
+  .toast.show{opacity:.95;}
+  .warn{background:#FFF4E5; border:1px solid var(--gold); color:#7a5c1a; font-size:12px; padding:10px; border-radius:8px; margin-top:10px;}
+  a.dl{display:block; text-align:center; padding:10px; color:var(--navy); font-weight:700; text-decoration:none; border:1.5px dashed var(--navy); border-radius:10px; margin-top:8px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Arogya World India Trust · Nourishing Govandi</div>
+    <h1>Card Vote Capture</h1>
+    <div class="sub" id="hdrsub">Set up a session to begin</div>
+  </header>
+  <main id="main"></main>
+  <footer id="footer"></footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------------- Question bank (women's set, 10) ----------------
+const QUESTIONS = [
+  {n:1, q:"Din mein ek insaan ko kitna namak lena chahiye?", sub:"Salt per person per day", correct:"A"},
+  {n:2, q:"Healthy haemoglobin (khoon) kitna hona chahiye?", sub:"Healthy haemoglobin level", correct:"A"},
+  {n:3, q:"Khoon (iron) banane ke liye khane ke saath kya NAHI peena chahiye?", sub:"What NOT to drink with meals", correct:"B"},
+  {n:4, q:"Ek din mein tel kitna theek hai?", sub:"Oil per person per day", correct:"A"},
+  {n:5, q:"Ek din mein cheeni (sugar) kitni theek hai?", sub:"Sugar per person per day", correct:"A"},
+  {n:6, q:"Ek hi tel ko baar-baar garam karke talna kyun harmful hai?", sub:"Why reusing oil is harmful", correct:"B"},
+  {n:7, q:"Anaemia (khoon ki kami) ka sabse bada asar kya hai?", sub:"Biggest impact of anaemia", correct:"B"},
+  {n:8, q:"Ghar mein sehatmand badlav laane ka sabse tikaau tarika?", sub:"Readiness / most lasting change (report separately)", correct:"B"},
+  {n:9, q:"Iron sahi se lage, iske liye khane ke saath kya lena accha hai?", sub:"What helps iron absorb", correct:"B"},
+  {n:10, q:"Ek hi sabzi ko kis tarah pakane par poshan sabse zyada bachta hai?", sub:"Best cooking method for nutrition", correct:"B"},
+];
+
+// ---------------- Storage (IndexedDB for photos, localStorage for meta) ----------------
+const DB_NAME="ngcapture", STORE="photos";
+let db=null;
+function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open(DB_NAME,1);r.onupgradeneeded=e=>{e.target.result.createObjectStore(STORE);};r.onsuccess=e=>{db=e.target.result;res();};r.onerror=e=>rej(e);});}
+function putPhoto(key,blob){return new Promise((res,rej)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put(blob,key);tx.oncomplete=res;tx.onerror=rej;});}
+function getPhoto(key){return new Promise((res,rej)=>{const tx=db.transaction(STORE,"readonly");const rq=tx.objectStore(STORE).get(key);rq.onsuccess=()=>res(rq.result);rq.onerror=rej;});}
+function allKeys(){return new Promise((res,rej)=>{const tx=db.transaction(STORE,"readonly");const rq=tx.objectStore(STORE).getAllKeys();rq.onsuccess=()=>res(rq.result);rq.onerror=rej;});}
+function delPhoto(key){return new Promise((res)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(key);tx.oncomplete=res;});}
+
+// session meta
+let S = JSON.parse(localStorage.getItem("ng_session")||"null");
+function saveS(){localStorage.setItem("ng_session",JSON.stringify(S));}
+
+// captured index: {key: true}
+let CAP = JSON.parse(localStorage.getItem("ng_captured")||"{}");
+function saveCAP(){localStorage.setItem("ng_captured",JSON.stringify(CAP));}
+
+function keyFor(phase,qn){return `${S.sid}__${S.loc}__${S.date}__${phase}__Q${qn}`;}
+function fnameFor(phase,qn){return `${S.sid}_${S.loc}_${S.date}_${phase}_Q${qn}.jpg`.replace(/\s+/g,'-');}
+
+let view = S ? "capture" : "setup";
+let phase = localStorage.getItem("ng_phase")||"PRE";
+let LIVE = (localStorage.getItem("ng_live")||"1")==="1";   // live-framing capture on by default
+function setLive(v){ LIVE=v; localStorage.setItem("ng_live", v?"1":"0"); render(); }
+
+const main=document.getElementById("main"), footer=document.getElementById("footer"), hdrsub=document.getElementById("hdrsub");
+function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),1600);}
+
+// ---------------- Views ----------------
+function render(){
+  if(view!=="live") stopLiveStream();   // ensure camera is released when navigating away
+  if(view==="setup") renderSetup();
+  else if(view==="capture") renderCapture();
+  else if(view==="live") renderLive();
+  else if(view==="review") renderReview();
+  hdrsub.textContent = S ? `${S.sid} · ${S.loc} · ${S.date}` : "Set up a session to begin";
+}
+
+function renderSetup(){
+  const inProgress = S && (countCaptured("PRE")+countCaptured("POST"))>0;
+  main.innerHTML=`
+    <div class="card">
+      <h2 style="margin:0 0 4px; font-size:18px; color:var(--red);">${S?"Session details":"New session"}</h2>
+      <p class="note">Fill these once. Every photo you take will be tagged with them automatically.</p>
+      <label>Session ID</label>
+      <input id="sid" placeholder="e.g. GOV012" value="${S?S.sid:''}">
+      <label>Location</label>
+      <input id="loc" placeholder="e.g. NatwarParikh" value="${S?S.loc:''}">
+      <label>Date</label>
+      <input id="date" type="date" value="${S?S.date:new Date().toISOString().slice(0,10)}">
+    </div>
+    ${inProgress?`<div class="warn">This session already has photos. Changing the Session ID will re-label them to the new ID.</div>`:`<div class="warn">Tip: keep Session ID short and unique for each session (GOV001, GOV002 …). Do not use spaces.</div>`}
+  `;
+  footer.innerHTML = S
+    ? `<div class="row">
+         <div><button class="btn ghost small" onclick="view='capture';render()">\u2190 Back to capture</button></div>
+         <div><button class="btn small" onclick="startSession()">Save details</button></div>
+       </div>`
+    : `<button class="btn" onclick="startSession()">Start capturing \u2192</button>`;
+}
+async function startSession(){
+  const sid=val("sid").trim(), loc=val("loc").trim(), date=val("date");
+  if(!sid||!loc||!date){toast("Fill all three fields");return;}
+  const wasS=S;
+  // If an existing session is being renamed and has photos, re-key stored photos + captured index
+  if(wasS && wasS.sid!==sid){
+    const oldPrefix=wasS.sid+"__";
+    const keys=(await allKeys()).filter(k=>k.startsWith(oldPrefix));
+    for(const oldKey of keys){
+      const rest=oldKey.slice(oldPrefix.length); // e.g. loc__date__PHASE__Qn (old meta)
+      // rebuild key with new sid/loc/date but same phase+Q
+      const parts=oldKey.split("__"); // sid,loc,date,phase,Qn
+      const phaseQ = parts.slice(3).join("__");
+      const newKey = `${sid}__${loc}__${date}__${phaseQ}`;
+      const blob=await getPhoto(oldKey);
+      await putPhoto(newKey, blob); await delPhoto(oldKey);
+      if(CAP[oldKey]){ delete CAP[oldKey]; CAP[newKey]=true; }
+    }
+    saveCAP();
+  }
+  S={sid,loc,date}; saveS();
+  view="capture"; render();
+}
+function val(id){return document.getElementById(id).value;}
+
+function countCaptured(ph){let c=0;QUESTIONS.forEach(q=>{if(CAP[keyFor(ph,q.n)])c++;});return c;}
+// Which question numbers are NOT yet captured for a phase.
+function missingList(ph){ return QUESTIONS.filter(q=>!CAP[keyFor(ph,q.n)]).map(q=>q.n); }
+// Banner for the current phase showing exactly what's still missing.
+function missingBanner(){
+  const miss=missingList(phase);
+  if(!miss.length) return `<div class="status done" style="margin-top:10px;">✓ All ${QUESTIONS.length} ${phase} questions captured</div>`;
+  return `<div class="warn" style="margin-top:10px;"><b>${phase}: still missing Q${miss.join(", Q")}</b><br>Tap each missing question below and capture it before you finish.</div>`;
+}
+
+function renderCapture(){
+  const doneP=countCaptured("PRE"), donePo=countCaptured("POST");
+  main.innerHTML=`
+    <div style="margin-bottom:10px;">
+      <button class="btn ghost small" onclick="backToSetup()">\u2190 Session details (name, location, date)</button>
+    </div>
+    <div class="card">
+      <div class="seg">
+        <button class="${phase==='PRE'?'active':''}" onclick="setPhase('PRE')">PRE (baseline)</button>
+        <button class="${phase==='POST'?'active':''}" onclick="setPhase('POST')">POST (endline)</button>
+      </div>
+      <div style="text-align:center; margin-top:10px;">
+        <span class="pill ${phase==='PRE'?'pre':'post'}">${phase}</span>
+        <span class="note"> &nbsp;${phase==='PRE'?doneP:donePo} of ${QUESTIONS.length} questions captured</span>
+      </div>
+      ${missingBanner()}
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span class="note" style="margin:0;">Capture mode</span>
+        <div class="seg" style="margin:0;max-width:260px;">
+          <button class="${LIVE?'active':''}" onclick="setLive(true)">📷 Live framing</button>
+          <button class="${!LIVE?'active':''}" onclick="setLive(false)">Quick photo</button>
+        </div>
+      </div>
+      <p class="note" style="margin:8px 0 0;">${LIVE
+        ? "Tap a question → the camera opens with live guidance (how many cards it sees, overlap warning, when to shoot). Faces are blurred before saving."
+        : "Tap a question → take one wide photo of all raised cards. Faces are blurred before saving."}</p>
+      <div class="grid" id="qgrid" style="margin-top:10px;"></div>
+    </div>
+    <input type="file" accept="image/*" capture="environment" id="cam" class="hide">
+  `;
+  const grid=document.getElementById("qgrid");
+  QUESTIONS.forEach(q=>{
+    const cap=!!CAP[keyFor(phase,q.n)];
+    const div=document.createElement("div");
+    div.className="qbox"+(cap?" captured":"");
+    div.innerHTML=`<span class="tick">✓</span><span class="n">Q${q.n}</span><br>${q.q.slice(0,42)}${q.q.length>42?'…':''}`;
+    div.onclick=()=> LIVE ? openLive(q.n) : takePhoto(q.n);
+    grid.appendChild(div);
+  });
+  const allDone=(phase==='PRE'?doneP:donePo)===QUESTIONS.length;
+  footer.innerHTML=`
+    <div class="row">
+      <div><button class="btn ghost small" onclick="view='review';render()">Review & Export</button></div>
+      <div><button class="btn ${allDone?'green':'navy'} small" onclick="switchPhaseHint()">${phase==='PRE'?'Go to POST →':'Back to PRE'}</button></div>
+    </div>`;
+}
+function setPhase(p){phase=p;localStorage.setItem("ng_phase",p);render();}
+function switchPhaseHint(){ setPhase(phase==='PRE'?'POST':'PRE'); }
+
+// ======================================================================
+//  LIVE FRAMING PREVIEW
+//  Opens the camera, shows the coordinator: a cards-seen estimate, an
+//  overlap/clustering warning, and a clear go/no-go. Detection is
+//  colour-based and under-counts heavy overlap ON PURPOSE — that
+//  under-count IS the overlap signal ("I can see at least N; spread out
+//  so I can see more"). The accurate count still comes from Claude on the
+//  saved photo. Capture → face-blur → save uses the same pipeline.
+// ======================================================================
+let _live={stream:null,raf:null,qn:null,analyzing:false,lastSig:null,wide:(localStorage.getItem("ng_wide")||"0")==="1"};
+
+function openLive(qn){
+  _live.qn=qn;
+  view="live"; render();
+}
+
+async function renderLive(){
+  const q=QUESTIONS.find(x=>x.n===_live.qn);
+  main.innerHTML=`
+    <div class="card" style="padding:10px;">
+      <div class="qhead"><span class="qnum">Q${q.n} · ${phase}</span>
+        <span class="qprog">${q.sub}</span></div>
+      <div style="position:relative;background:#000;border-radius:10px;overflow:hidden;">
+        <video id="lvid" playsinline autoplay muted style="width:100%;display:block;"></video>
+        <canvas id="lov" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
+        <div id="lsig" style="position:absolute;left:8px;right:8px;top:8px;padding:9px 12px;border-radius:9px;font-weight:800;font-size:15px;text-align:center;background:rgba(0,0,0,.55);color:#fff;">Starting camera…</div>
+        <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:6px;background:rgba(0,0,0,.4);padding:4px;border-radius:22px;">
+          <button id="zw" onclick="setWide(true)" style="border:none;border-radius:18px;padding:7px 12px;font-weight:800;font-size:13px;cursor:pointer;background:${_live.wide?'#fff':'transparent'};color:${_live.wide?'#111':'#fff'};">0.5×</button>
+          <button id="zn" onclick="setWide(false)" style="border:none;border-radius:18px;padding:7px 12px;font-weight:800;font-size:13px;cursor:pointer;background:${!_live.wide?'#fff':'transparent'};color:${!_live.wide?'#111':'#fff'};">1×</button>
+        </div>
+      </div>
+      <div id="lcoach" class="note" style="margin-top:8px;line-height:1.5;"></div>
+    </div>
+    <canvas id="lwork" class="hide"></canvas>
+  `;
+  footer.innerHTML=`
+    <div class="row">
+      <div><button class="btn ghost small" onclick="closeLive()">← Back</button></div>
+      <div><button class="btn green" id="lshoot" onclick="shootLive()">📸 Capture Q${q.n}</button></div>
+    </div>`;
+  await startLiveStream();
+}
+
+// Remember which deviceId is the back ultra-wide vs the normal back camera.
+let _cams={wideId:null, mainId:null, scanned:false, hasWide:false};
+
+// Find the rear cameras. The ultra-wide usually has the WIDEST field of view;
+// we detect it by label keywords and (where available) by smallest focal/zoom.
+async function scanCameras(){
+  if(_cams.scanned) return;
+  try{
+    // need a stream first so labels are populated (permission granted)
+    const tmp=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
+    const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");
+    tmp.getTracks().forEach(t=>t.stop());
+    const back=devs.filter(d=>/back|rear|environment/i.test(d.label)||!/front|face/i.test(d.label));
+    // ultra-wide by label
+    const wide=back.find(d=>/ultra|wide|0\.5|0,5/i.test(d.label));
+    const main=back.find(d=>/wide(?!r)|main|back camera|rear camera/i.test(d.label) && !/ultra/i.test(d.label)) || back[0];
+    _cams.wideId = wide ? wide.deviceId : null;
+    _cams.mainId = main ? main.deviceId : (back[0]?back[0].deviceId:null);
+    _cams.hasWide = !!_cams.wideId;
+    _cams.scanned=true;
+  }catch(e){ console.warn("camera scan failed",e); _cams.scanned=true; }
+}
+
+async function startLiveStream(){
+  const v=document.getElementById("lvid");
+  try{
+    await scanCameras();
+    if(_live.stream){ _live.stream.getTracks().forEach(t=>t.stop()); _live.stream=null; }
+
+    // Build constraints. For 0.5x prefer the ultra-wide device; else try zoom<1 / wide aspect.
+    let constraints;
+    if(_live.wide && _cams.wideId){
+      constraints={video:{deviceId:{exact:_cams.wideId},width:{ideal:1920}},audio:false};
+    }else if(_cams.mainId){
+      constraints={video:{deviceId:{exact:_cams.mainId},width:{ideal:1280}},audio:false};
+    }else{
+      constraints={video:{facingMode:"environment",width:{ideal:1280}},audio:false};
+    }
+    _live.stream=await navigator.mediaDevices.getUserMedia(constraints);
+    v.srcObject=_live.stream;
+    await v.play();
+
+    // If 0.5x requested but no ultra-wide exists, try to widen via zoom capability (min zoom).
+    if(_live.wide && !_cams.hasWide){
+      try{
+        const track=_live.stream.getVideoTracks()[0];
+        const caps=track.getCapabilities?track.getCapabilities():{};
+        if(caps.zoom && caps.zoom.min!=null){ await track.applyConstraints({advanced:[{zoom:caps.zoom.min}]}); }
+      }catch(_e){}
+      toast("No 0.5× lens on this phone — showing the widest it has");
+    }
+    loopAnalyze();
+  }catch(e){
+    console.error("camera failed",e);
+    const sig=document.getElementById("lsig");
+    if(sig) sig.textContent="Camera blocked — use Quick photo instead";
+    const co=document.getElementById("lcoach");
+    if(co) co.innerHTML="Couldn't open the live camera (permission denied or not supported on this phone). Tap <b>Back</b>, switch to <b>Quick photo</b>, and capture normally. Faces are still blurred.";
+  }
+}
+
+async function setWide(w){
+  _live.wide=w; localStorage.setItem("ng_wide", w?"1":"0");
+  // update the toggle buttons immediately
+  const zw=document.getElementById("zw"), zn=document.getElementById("zn");
+  if(zw&&zn){ zw.style.background=w?"#fff":"transparent"; zw.style.color=w?"#111":"#fff"; zn.style.background=!w?"#fff":"transparent"; zn.style.color=!w?"#111":"#fff"; }
+  await startLiveStream();
+}
+
+// analyse ~3x/sec: estimate visible cards + overlap, update the signal
+function loopAnalyze(){
+  const v=document.getElementById("lvid");
+  const work=document.getElementById("lwork");
+  const ov=document.getElementById("lov");
+  if(!v||!work) return;
+  const step=()=>{
+    if(view!=="live"){ return; }
+    if(v.videoWidth){
+      const w=320, h=Math.round(320*v.videoHeight/v.videoWidth);
+      work.width=w; work.height=h;
+      const wx=work.getContext("2d",{willReadFrequently:true});
+      wx.drawImage(v,0,0,w,h);
+      const res=analyzeCards(wx,w,h);
+      paintOverlay(ov,v,res);
+      updateSignal(res);
+    }
+    _live.raf=requestAnimationFrame(()=>setTimeout(step,300));
+  };
+  step();
+}
+
+// Colour card detector (approximate). Returns {counts, boxes, overlap}.
+function analyzeCards(ctx,w,h){
+  const img=ctx.getImageData(0,0,w,h);
+  const d=img.data;
+  // classify each pixel into A/B/C/D by HSV, build a label mask
+  const lab=new Uint8Array(w*h); // 0 none,1 A,2 B,3 C,4 D
+  for(let i=0,p=0;i<d.length;i+=4,p++){
+    const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255;
+    const mx=Math.max(r,g,b),mn=Math.min(r,g,b),df=mx-mn;
+    const s=mx===0?0:df/mx, val=mx;
+    if(s<0.45||val<0.40) continue;            // ignore washed-out / dark (saris, skin, bg)
+    let hue=0;
+    if(df>0){
+      if(mx===r) hue=((g-b)/df)%6;
+      else if(mx===g) hue=(b-r)/df+2;
+      else hue=(r-g)/df+4;
+    }
+    hue*=60; if(hue<0)hue+=360;
+    let cl=0;
+    if(hue<18||hue>=345) cl=1;                 // red A
+    else if(hue>=190&&hue<250) cl=2;           // blue B
+    else if(hue>=80&&hue<170) cl=3;            // green C
+    else if(hue>=40&&hue<70) cl=4;             // yellow D
+    lab[p]=cl;
+  }
+  // total card-coloured pixels (used for the overlap signal)
+  let cardPixels=0; for(let p=0;p<w*h;p++){ if(lab[p]) cardPixels++; }
+  // connected components per colour → card-sized blobs
+  const counts={A:0,B:0,C:0,D:0}, boxes=[];
+  const seen=new Uint8Array(w*h);
+  const minA=(w*h)*0.0012, maxA=(w*h)*0.05;
+  const names=["","A","B","C","D"];
+  const stack=[];
+  let resolvedCardPixels=0, mergedBlobs=0;
+  for(let p0=0;p0<w*h;p0++){
+    if(!lab[p0]||seen[p0]) continue;
+    const cl=lab[p0]; stack.length=0; stack.push(p0); seen[p0]=1;
+    let minx=w,miny=h,maxx=0,maxy=0,area=0;
+    while(stack.length){
+      const p=stack.pop(); area++;
+      const x=p%w,y=(p-x)/w;
+      if(x<minx)minx=x; if(x>maxx)maxx=x; if(y<miny)miny=y; if(y>maxy)maxy=y;
+      const nb=[p-1,p+1,p-w,p+w];
+      for(const q of nb){ if(q>=0&&q<w*h&&!seen[q]&&lab[q]===cl){ seen[q]=1; stack.push(q);} }
+    }
+    const bw=maxx-minx+1, bh=maxy-miny+1, ar=bw/bh, fill=area/(bw*bh);
+    if(area<minA) continue;                     // too small = noise
+    if(area>maxA){ mergedBlobs++; resolvedCardPixels+=area; continue; }  // huge blob = several cards merged
+    if(ar<0.4||ar>1.3){ if(area>minA*2){ mergedBlobs++; resolvedCardPixels+=area; } continue; } // odd shape = merged/overlap
+    if(fill<0.55){ mergedBlobs++; resolvedCardPixels+=area; continue; }
+    counts[names[cl]]++;
+    resolvedCardPixels+=area;
+    boxes.push({x:minx,y:miny,w:bw,h:bh,cl:names[cl]});
+  }
+  const total=counts.A+counts.B+counts.C+counts.D;
+  // OVERLAP SIGNAL: a lot of card colour on screen, but few clean rectangles
+  // resolved from it → cards are merging/overlapping (or being cut off).
+  // avgCardArea ~ typical single-card pixel area; expected cards from colour mass.
+  const avgCardArea = boxes.length ? (boxes.reduce((s,b)=>s+b.w*b.h,0)/boxes.length) : 0;
+  const impliedFromColour = avgCardArea ? (cardPixels/avgCardArea) : 0;
+  // if colour implies many more cards than we cleanly resolved, it's overlap
+  const overlap = (mergedBlobs>=2) || (impliedFromColour >= total + 3 && cardPixels > (w*h)*0.02);
+  return {counts,boxes,overlap,total,W:w,H:h,cardPixels,mergedBlobs,impliedFromColour:Math.round(impliedFromColour)};
+}
+
+function paintOverlay(ov,v,res){
+  const w=v.clientWidth, h=v.clientHeight;
+  ov.width=w; ov.height=h;
+  const cx=ov.getContext("2d");
+  cx.clearRect(0,0,w,h);
+  const sx=w/res.W, sy=h/res.H;
+  const COL={A:"#E53935",B:"#1E88E5",C:"#43A047",D:"#FDD835"};
+  cx.lineWidth=2;
+  res.boxes.forEach(b=>{ cx.strokeStyle=COL[b.cl]||"#fff"; cx.strokeRect(b.x*sx,b.y*sy,b.w*sx,b.h*sy); });
+}
+
+function updateSignal(res){
+  const sig=document.getElementById("lsig");
+  const coach=document.getElementById("lcoach");
+  if(!sig) return;
+  const t=res.total;
+  let bg,txt,tips=[];
+  if(t===0){
+    bg="rgba(120,120,120,.75)"; txt="Point at the raised cards…";
+    tips=["Ask everyone to hold ONE card high, facing you."];
+  }else if(res.overlap){
+    bg="rgba(200,60,30,.82)"; txt=`Seeing ~${t}+ cards · OVERLAPPING — wait`;
+    tips=["Cards are bunched together — some are hidden.","Ask back rows to STAND and lift cards higher.","Spread into a shallow arc, then shoot."];
+  }else if(t<6){
+    bg="rgba(200,150,20,.85)"; txt=`Seeing ~${t} cards — get more in frame`;
+    tips=["Step back so everyone fits.","Ask anyone not holding a card to raise one."];
+  }else{
+    bg="rgba(30,140,60,.85)"; txt=`Seeing ~${t} cards · looks clear — CAPTURE`;
+    tips=["Good spread. Tap Capture now.","Hold steady; avoid shooting into the sun."];
+  }
+  sig.style.background=bg; sig.textContent=txt;
+  coach.innerHTML=tips.map(s=>"• "+s).join("<br>")+`<br><span style="color:#999">Count is approximate — the exact A/B/C/D is read later from the saved photo.</span>`;
+}
+
+async function shootLive(){
+  const v=document.getElementById("lvid");
+  if(!v||!v.videoWidth){ toast("Camera not ready"); return; }
+  // grab a full frame from the live video
+  const full=document.createElement("canvas");
+  let fw=v.videoWidth, fh=v.videoHeight;
+  const maxW=1600; if(fw>maxW){ fh=Math.round(fh*maxW/fw); fw=maxW; }
+  full.width=fw; full.height=fh;
+  full.getContext("2d").drawImage(v,0,0,fw,fh);
+  toast("Blurring faces…");
+  const blob0=await new Promise(r=>full.toBlob(b=>r(b),"image/jpeg",0.9));
+  const {canvas,faces,ok}=await downscaleAndBlur(blob0,1600);
+  const blob=await new Promise(r=>canvas.toBlob(b=>r(b),"image/jpeg",0.82));
+  const qn=_live.qn;
+  if(!ok){
+    pendingBlurReview={qn,blob,faces};
+    stopLiveStream();
+    renderBlurWarn();
+    return;
+  }
+  await putPhoto(keyFor(phase,qn), blob);
+  CAP[keyFor(phase,qn)]=true; saveCAP();
+  toast(`Q${qn} ${phase} saved · ${faces} face${faces===1?'':'s'} blurred`);
+  closeLive();
+}
+
+function stopLiveStream(){
+  if(_live.raf) cancelAnimationFrame(_live.raf);
+  if(_live.stream){ _live.stream.getTracks().forEach(t=>t.stop()); _live.stream=null; }
+}
+function closeLive(){ stopLiveStream(); view="capture"; render(); }
+
+let pendingQ=null;
+function takePhoto(qn){
+  pendingQ=qn;
+  const cam=document.getElementById("cam");
+  cam.value="";
+  cam.onchange=async()=>{
+    const file=cam.files[0]; if(!file) return;
+    toast("Blurring faces…");
+    // 1) downscale to a canvas  2) blur every detected face ON that canvas
+    //    Only the blurred result is ever stored — the original never leaves this step.
+    const {canvas,faces,ok} = await downscaleAndBlur(file, 1600);
+    const blob = await new Promise(r=>canvas.toBlob(b=>r(b),"image/jpeg",0.82));
+
+    if(!ok){
+      // Detector failed to load OR found no faces on a photo that may contain people.
+      // Fail safe: do NOT silently save a possibly-unblurred photo. Ask the coordinator.
+      pendingBlurReview = {qn, blob, faces};
+      renderBlurWarn();
+      return;
+    }
+    await putPhoto(keyFor(phase,qn), blob);
+    CAP[keyFor(phase,qn)]=true; saveCAP();
+    toast(`Q${qn} ${phase} saved · ${faces} face${faces===1?'':'s'} blurred`);
+    render();
+  };
+  cam.click();
+}
+
+// When blur couldn't be confirmed, hold the photo and let the coordinator decide.
+let pendingBlurReview=null;
+function renderBlurWarn(){
+  const url=URL.createObjectURL(pendingBlurReview.blob);
+  main.innerHTML=`
+    <div class="card">
+      <h2 style="margin:0 0 4px;font-size:18px;color:var(--dred);">⚠ Faces not confirmed blurred</h2>
+      <p class="note">No faces were detected automatically on this photo. This can happen in dark back rows, or if the face-blur model hasn't loaded yet. Please check the photo below.</p>
+      <img class="thumb" src="${url}">
+      <p class="note">If faces ARE visible and should be hidden, choose <b>Retake</b>. If this photo shows only raised cards (no faces, or you're fine to keep it), choose <b>Keep anyway</b>.</p>
+      <button class="btn green" onclick="keepUnblurred()">Keep anyway</button>
+      <button class="btn ghost" style="margin-top:8px" onclick="retakeBlur()">Retake photo</button>
+    </div>`;
+  footer.innerHTML=`<button class="btn navy" onclick="view='capture';pendingBlurReview=null;render()">Cancel</button>`;
+}
+async function keepUnblurred(){
+  const {qn,blob}=pendingBlurReview;
+  await putPhoto(keyFor(phase,qn), blob);
+  CAP[keyFor(phase,qn)]=true; saveCAP();
+  pendingBlurReview=null;
+  toast(`Q${qn} ${phase} saved`);
+  view="capture"; render();
+}
+function retakeBlur(){ const qn=pendingBlurReview.qn; pendingBlurReview=null; view="capture"; render(); takePhoto(qn); }
+
+// ---------------- Face detection + blur ----------------
+// Loads MediaPipe FaceDetector once, on-device. Nothing is uploaded.
+const MP_VER="0.10.14";
+// Model is cached by the service worker after first online load, so field use is offline-safe.
+const FACE_MODEL_URL="https://huggingface.co/litert-community/MediaPipe-FaceDetector-BlazeFace-Short-Range/resolve/main/blaze_face_short_range.tflite";
+let _fd=null, _fdTried=false, _fdOk=false;
+async function ensureDetector(){
+  if(_fdTried) return _fdOk;
+  _fdTried=true;
+  try{
+    const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`);
+    const { FaceDetector, FilesetResolver } = vision;
+    const fileset = await FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`);
+    _fd = await FaceDetector.createFromOptions(fileset, {
+      baseOptions:{ modelAssetPath: FACE_MODEL_URL },
+      runningMode:"IMAGE", minDetectionConfidence:0.35,
+    });
+    _fdOk=true;
+  }catch(e){ console.error("face detector load failed:", e); _fdOk=false; }
+  return _fdOk;
+}
+// Read a detection's box regardless of camelCase / snake_case naming across versions.
+function boxOf(d){
+  const b=d.boundingBox||d.bounding_box||{};
+  return {
+    x: (b.originX ?? b.origin_x ?? 0),
+    y: (b.originY ?? b.origin_y ?? 0),
+    w: (b.width ?? 0),
+    h: (b.height ?? 0),
+  };
+}
+
+// Returns {canvas, faces, ok}. ok=false means we could NOT be sure faces were hidden
+// (model didn't load, OR zero faces found — caller then asks the coordinator).
+async function downscaleAndBlur(file,maxW){
+  const img=await loadImage(file);
+  let {width,height}=img;
+  if(width>maxW){height=Math.round(height*maxW/width);width=maxW;}
+  const c=document.createElement("canvas");c.width=width;c.height=height;
+  const ctx=c.getContext("2d");
+  ctx.drawImage(img,0,0,width,height);
+
+  const haveDetector=await ensureDetector();
+  if(!haveDetector){ return {canvas:c, faces:0, ok:false}; }
+
+  let dets=[];
+  try{ const res=_fd.detect(c); dets=(res&&res.detections)||[]; }
+  catch(e){ console.error("detect error",e); return {canvas:c, faces:0, ok:false}; }
+
+  if(!dets.length){ return {canvas:c, faces:0, ok:false}; }
+
+  // Blur each face box (padded) by pixelating + heavy blur, drawn back onto the canvas.
+  for(const d of dets){
+    const b=boxOf(d);
+    const padX=b.w*0.25, padY=b.h*0.35;
+    let x=Math.max(0,Math.floor(b.x-padX));
+    let y=Math.max(0,Math.floor(b.y-padY));
+    let w=Math.min(width-x, Math.ceil(b.w+padX*2));
+    let h=Math.min(height-y, Math.ceil(b.h+padY*2));
+    if(w<=0||h<=0) continue;
+    blurRegion(ctx,c,x,y,w,h);
+  }
+  return {canvas:c, faces:dets.length, ok:true};
+}
+
+// Pixelate a region: shrink it tiny then scale back up (mosaic), then a soft blur pass.
+function blurRegion(ctx,canvas,x,y,w,h){
+  const small=document.createElement("canvas");
+  const sw=Math.max(3,Math.round(w/14)), sh=Math.max(3,Math.round(h/14));
+  small.width=sw; small.height=sh;
+  small.getContext("2d").drawImage(canvas,x,y,w,h,0,0,sw,sh);
+  ctx.save();
+  ctx.imageSmoothingEnabled=true;
+  try{ ctx.filter="blur(3px)"; }catch(_e){}
+  ctx.drawImage(small,0,0,sw,sh,x,y,w,h);
+  ctx.filter="none";
+  ctx.restore();
+}
+
+function loadImage(file){return new Promise((res)=>{
+  const img=new Image();const url=URL.createObjectURL(file);
+  img.onload=()=>{URL.revokeObjectURL(url);res(img);};
+  img.src=url;
+});}
+
+async function renderReview(){
+  const keys=await allKeys();
+  const mine=keys.filter(k=>k.startsWith(S.sid+"__"));
+  const missPRE=missingList("PRE"), missPOST=missingList("POST");
+  const complete = !missPRE.length && !missPOST.length;
+  const completeBox = complete
+    ? `<div class="status done" style="margin:8px 0;">All 10 PRE and all 10 POST captured</div>`
+    : `<div class="warn" style="margin:8px 0;"><b>Incomplete — capture these before sending:</b><br>`
+      +(missPRE.length?`PRE missing: Q${missPRE.join(", Q")}<br>`:``)
+      +(missPOST.length?`POST missing: Q${missPOST.join(", Q")}`:``)
+      +`<br><br>POST may be empty if you have not run the endline yet — that is fine. Just do not send a PRE with gaps.</div>`;
+  main.innerHTML=`
+    <div class="card">
+      <h2 style="margin:0 0 4px;font-size:18px;color:var(--red);">Review — ${S.sid}</h2>
+      <p class="note">PRE ${countCaptured("PRE")}/10 · POST ${countCaptured("POST")}/10 · ${mine.length} photos stored on this phone.</p>
+      ${completeBox}
+      <a class="dl" href="#" onclick="exportZip();return false;" style="border-style:solid;background:var(--moss);">\u2b07 Download EVERYTHING as one ZIP (photos + data sheet)</a>
+      <div class="note">Recommended: one file with all photos and the data sheet inside. Send this to the office for analysis.</div>
+      <a class="dl" href="#" onclick="exportCSV();return false;">\u2b07 Data sheet only (CSV)</a>
+      <a class="dl" href="#" onclick="exportPhotos();return false;">\u2b07 Photos one-by-one (if ZIP fails on an old phone)</a>
+    </div>
+    <div class="card">
+      <label>Danger zone</label>
+      <button class="btn ghost small" onclick="newSession()">Start a NEW session (keeps this one's data)</button>
+      <button class="btn small" style="background:#999;margin-top:8px;" onclick="wipe()">Delete THIS session's photos from phone</button>
+    </div>
+  `;
+  footer.innerHTML=`<button class="btn navy" onclick="view='capture';render()">← Back to capture</button>`;
+}
+function newSession(){ S=null;saveS();CAP={};saveCAP();phase="PRE";localStorage.setItem("ng_phase","PRE");view="setup";render(); }
+// Go back to the setup page to view/change session details WITHOUT losing captured photos
+function backToSetup(){ view="setup"; render(); window.scrollTo({top:0,behavior:"smooth"}); }
+
+// CSV: one row per phase/question
+function buildCSV(){
+  let rows=[["session_id","location","date","phase","question_no","question","correct_option","photo_filename","count_A","count_B","count_C","count_D"]];
+  ["PRE","POST"].forEach(ph=>{
+    QUESTIONS.forEach(q=>{
+      const has=CAP[keyFor(ph,q.n)];
+      rows.push([S.sid,S.loc,S.date,ph,q.n,'"'+q.q.replace(/"/g,'')+'"',q.correct, has?fnameFor(ph,q.n):"(not captured)","","","",""]);
+    });
+  });
+  return rows.map(r=>r.join(",")).join("\n");
+}
+function exportCSV(){
+  downloadBlob(new Blob([buildCSV()],{type:"text/csv"}), `${S.sid}_datasheet.csv`);
+}
+
+// ---- minimal offline ZIP builder (store, no compression) with CRC32 ----
+const CRC_TABLE=(()=>{let c,t=[];for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC_TABLE[(c^u8[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function strBytes(s){return new TextEncoder().encode(s);}
+function num(n,bytes){const a=new Uint8Array(bytes);for(let i=0;i<bytes;i++){a[i]=n&0xFF;n>>>=8;}return a;}
+async function makeZip(files){ // files: [{name, data:Uint8Array}]
+  let chunks=[], central=[], offset=0;
+  for(const f of files){
+    const nameB=strBytes(f.name), crc=crc32(f.data), size=f.data.length;
+    const local=[].concat(
+      [...num(0x04034b50,4)],[...num(20,2)],[...num(0,2)],[...num(0,2)],[...num(0,2)],[...num(0,2)],
+      [...num(crc,4)],[...num(size,4)],[...num(size,4)],[...num(nameB.length,2)],[...num(0,2)]
+    );
+    const localU=new Uint8Array(local);
+    chunks.push(localU, nameB, f.data);
+    const localLen=localU.length+nameB.length+size;
+    const cen=[].concat(
+      [...num(0x02014b50,4)],[...num(20,2)],[...num(20,2)],[...num(0,2)],[...num(0,2)],[...num(0,2)],[...num(0,2)],
+      [...num(crc,4)],[...num(size,4)],[...num(size,4)],[...num(nameB.length,2)],[...num(0,2)],[...num(0,2)],
+      [...num(0,2)],[...num(0,2)],[...num(0,4)],[...num(offset,4)]
+    );
+    central.push(new Uint8Array(cen), nameB);
+    offset+=localLen;
+  }
+  let cenSize=central.reduce((s,c)=>s+c.length,0);
+  const end=new Uint8Array([].concat(
+    [...num(0x06054b50,4)],[...num(0,2)],[...num(0,2)],[...num(files.length,2)],[...num(files.length,2)],
+    [...num(cenSize,4)],[...num(offset,4)],[...num(0,2)]
+  ));
+  const all=[...chunks,...central,end];
+  return new Blob(all,{type:"application/zip"});
+}
+function blobToU8(blob){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(new Uint8Array(fr.result));fr.readAsArrayBuffer(blob);});}
+
+async function exportZip(){
+  const keys=(await allKeys()).filter(k=>k.startsWith(S.sid+"__"));
+  if(!keys.length){toast("No photos yet");return;}
+  // Guard: warn if PRE has gaps (the common cause of missing photos in a session).
+  const missPRE=missingList("PRE"), missPOST=missingList("POST");
+  if(missPRE.length || missPOST.length){
+    let msg="This session is INCOMPLETE:\n";
+    if(missPRE.length) msg+=`\n• PRE missing: Q${missPRE.join(", Q")}`;
+    if(missPOST.length) msg+=`\n• POST missing: Q${missPOST.join(", Q")}`;
+    msg+="\n\nPRE gaps mean lost baseline data. (POST can be empty if the endline isn't done yet.)\n\nDownload anyway?";
+    if(!confirm(msg)) return;
+  }
+  toast(`Zipping ${keys.length} photos…`);
+  const files=[];
+  files.push({name:`${S.sid}_datasheet.csv`, data:strBytes(buildCSV())});
+  for(const k of keys){
+    const parts=k.split("__");
+    const fname=`${parts[0]}_${parts[1]}_${parts[2]}_${parts[3]}_${parts[4]}.jpg`.replace(/\s+/g,'-');
+    const blob=await getPhoto(k);
+    files.push({name:fname, data:await blobToU8(blob)});
+  }
+  const zip=await makeZip(files);
+  downloadBlob(zip, `${S.sid}_session.zip`);
+  toast("ZIP saved");
+}
+
+// Photos: zip-free fallback — download individually with correct names via sequential anchor clicks
+async function exportPhotos(){
+  const keys=(await allKeys()).filter(k=>k.startsWith(S.sid+"__"));
+  if(!keys.length){toast("No photos yet");return;}
+  toast(`Saving ${keys.length} photos…`);
+  for(let i=0;i<keys.length;i++){
+    const parts=keys[i].split("__"); // sid,loc,date,phase,Qn
+    const fname=`${parts[0]}_${parts[1]}_${parts[2]}_${parts[3]}_${parts[4]}.jpg`.replace(/\s+/g,'-');
+    const blob=await getPhoto(keys[i]);
+    await new Promise(r=>setTimeout(r,350)); // let mobile browsers queue each download
+    downloadBlob(blob,fname);
+  }
+}
+function downloadBlob(blob,name){
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+}
+async function wipe(){
+  if(!confirm("Delete this session's photos from this phone? Make sure you exported them first.")) return;
+  const keys=(await allKeys()).filter(k=>k.startsWith(S.sid+"__"));
+  for(const k of keys){await delPhoto(k); delete CAP[k];}
+  saveCAP();toast("Deleted");view="capture";render();
+}
+
+// boot
+openDB().then(()=>{ if(S && !localStorage.getItem("ng_phase")) phase="PRE"; render(); });
+
+// Register service worker (makes the app installable + offline-capable).
+// Also warm up the face-blur model in the background so the first photo is fast.
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>{
+    navigator.serviceWorker.register("sw.js").catch(e=>console.warn("SW register failed",e));
+  });
+}
+// pre-load detector quietly (ignore failure — the capture flow handles it)
+setTimeout(()=>{ try{ ensureDetector(); }catch(_e){} }, 1500);
+</script>
+</body>
+</html>
