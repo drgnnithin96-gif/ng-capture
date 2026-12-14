@@ -117,18 +117,14 @@ function fnameFor(phase,qn){return `${S.sid}_${S.loc}_${S.date}_${phase}_Q${qn}.
 
 let view = S ? "capture" : "setup";
 let phase = localStorage.getItem("ng_phase")||"PRE";
-let LIVE = (localStorage.getItem("ng_live")||"1")==="1";   // live-framing capture on by default
-function setLive(v){ LIVE=v; localStorage.setItem("ng_live", v?"1":"0"); render(); }
 
 const main=document.getElementById("main"), footer=document.getElementById("footer"), hdrsub=document.getElementById("hdrsub");
 function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),1600);}
 
 // ---------------- Views ----------------
 function render(){
-  if(view!=="live") stopLiveStream();   // ensure camera is released when navigating away
   if(view==="setup") renderSetup();
   else if(view==="capture") renderCapture();
-  else if(view==="live") renderLive();
   else if(view==="review") renderReview();
   hdrsub.textContent = S ? `${S.sid} · ${S.loc} · ${S.date}` : "Set up a session to begin";
 }
@@ -208,16 +204,7 @@ function renderCapture(){
       ${missingBanner()}
     </div>
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <span class="note" style="margin:0;">Capture mode</span>
-        <div class="seg" style="margin:0;max-width:260px;">
-          <button class="${LIVE?'active':''}" onclick="setLive(true)">📷 Live framing</button>
-          <button class="${!LIVE?'active':''}" onclick="setLive(false)">Quick photo</button>
-        </div>
-      </div>
-      <p class="note" style="margin:8px 0 0;">${LIVE
-        ? "Tap a question → the camera opens with live guidance (how many cards it sees, overlap warning, when to shoot). Faces are blurred before saving."
-        : "Tap a question → take one wide photo of all raised cards. Faces are blurred before saving."}</p>
+      <p class="note" style="margin-top:0;">Tap a question → your phone camera opens → take one wide photo of all the raised cards. Works fully offline; photos are saved on this phone.</p>
       <div class="grid" id="qgrid" style="margin-top:10px;"></div>
     </div>
     <input type="file" accept="image/*" capture="environment" id="cam" class="hide">
@@ -228,7 +215,7 @@ function renderCapture(){
     const div=document.createElement("div");
     div.className="qbox"+(cap?" captured":"");
     div.innerHTML=`<span class="tick">✓</span><span class="n">Q${q.n}</span><br>${q.q.slice(0,42)}${q.q.length>42?'…':''}`;
-    div.onclick=()=> LIVE ? openLive(q.n) : takePhoto(q.n);
+    div.onclick=()=>takePhoto(q.n);
     grid.appendChild(div);
   });
   const allDone=(phase==='PRE'?doneP:donePo)===QUESTIONS.length;
@@ -241,271 +228,9 @@ function renderCapture(){
 function setPhase(p){phase=p;localStorage.setItem("ng_phase",p);render();}
 function switchPhaseHint(){ setPhase(phase==='PRE'?'POST':'PRE'); }
 
-// ======================================================================
-//  LIVE FRAMING PREVIEW
-//  Opens the camera, shows the coordinator: a cards-seen estimate, an
-//  overlap/clustering warning, and a clear go/no-go. Detection is
-//  colour-based and under-counts heavy overlap ON PURPOSE — that
-//  under-count IS the overlap signal ("I can see at least N; spread out
-//  so I can see more"). The accurate count still comes from Claude on the
-//  saved photo. Capture → face-blur → save uses the same pipeline.
-// ======================================================================
-let _live={stream:null,raf:null,qn:null,analyzing:false,lastSig:null,wide:(localStorage.getItem("ng_wide")||"0")==="1"};
-
-function openLive(qn){
-  _live.qn=qn;
-  view="live"; render();
-}
-
-async function renderLive(){
-  const q=QUESTIONS.find(x=>x.n===_live.qn);
-  main.innerHTML=`
-    <div class="card" style="padding:10px;">
-      <div class="qhead"><span class="qnum">Q${q.n} · ${phase}</span>
-        <span class="qprog">${q.sub}</span></div>
-      <div style="position:relative;background:#000;border-radius:10px;overflow:hidden;">
-        <video id="lvid" playsinline autoplay muted style="width:100%;display:block;"></video>
-        <canvas id="lov" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
-        <div id="lsig" style="position:absolute;left:8px;right:8px;top:8px;padding:9px 12px;border-radius:9px;font-weight:800;font-size:15px;text-align:center;background:rgba(0,0,0,.55);color:#fff;">Starting camera…</div>
-        <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:6px;background:rgba(0,0,0,.4);padding:4px;border-radius:22px;">
-          <button id="zw" onclick="setWide(true)" style="border:none;border-radius:18px;padding:7px 12px;font-weight:800;font-size:13px;cursor:pointer;background:${_live.wide?'#fff':'transparent'};color:${_live.wide?'#111':'#fff'};">0.5×</button>
-          <button id="zn" onclick="setWide(false)" style="border:none;border-radius:18px;padding:7px 12px;font-weight:800;font-size:13px;cursor:pointer;background:${!_live.wide?'#fff':'transparent'};color:${!_live.wide?'#111':'#fff'};">1×</button>
-        </div>
-      </div>
-      <div id="lcoach" class="note" style="margin-top:8px;line-height:1.5;"></div>
-    </div>
-    <canvas id="lwork" class="hide"></canvas>
-  `;
-  footer.innerHTML=`
-    <div class="row">
-      <div><button class="btn ghost small" onclick="closeLive()">← Back</button></div>
-      <div><button class="btn green" id="lshoot" onclick="shootLive()">📸 Capture Q${q.n}</button></div>
-    </div>`;
-  await startLiveStream();
-}
-
-// Remember which deviceId is the back ultra-wide vs the normal back camera.
-let _cams={wideId:null, mainId:null, scanned:false, hasWide:false};
-
-// Find the rear cameras. The ultra-wide usually has the WIDEST field of view;
-// we detect it by label keywords and (where available) by smallest focal/zoom.
-async function scanCameras(){
-  if(_cams.scanned) return;
-  try{
-    // need a stream first so labels are populated (permission granted)
-    const tmp=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
-    const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");
-    tmp.getTracks().forEach(t=>t.stop());
-    const back=devs.filter(d=>/back|rear|environment/i.test(d.label)||!/front|face/i.test(d.label));
-    // ultra-wide by label
-    const wide=back.find(d=>/ultra|wide|0\.5|0,5/i.test(d.label));
-    const main=back.find(d=>/wide(?!r)|main|back camera|rear camera/i.test(d.label) && !/ultra/i.test(d.label)) || back[0];
-    _cams.wideId = wide ? wide.deviceId : null;
-    _cams.mainId = main ? main.deviceId : (back[0]?back[0].deviceId:null);
-    _cams.hasWide = !!_cams.wideId;
-    _cams.scanned=true;
-  }catch(e){ console.warn("camera scan failed",e); _cams.scanned=true; }
-}
-
-async function startLiveStream(){
-  const v=document.getElementById("lvid");
-  try{
-    await scanCameras();
-    if(_live.stream){ _live.stream.getTracks().forEach(t=>t.stop()); _live.stream=null; }
-
-    // Build constraints. For 0.5x prefer the ultra-wide device; else try zoom<1 / wide aspect.
-    let constraints;
-    if(_live.wide && _cams.wideId){
-      constraints={video:{deviceId:{exact:_cams.wideId},width:{ideal:1920}},audio:false};
-    }else if(_cams.mainId){
-      constraints={video:{deviceId:{exact:_cams.mainId},width:{ideal:1280}},audio:false};
-    }else{
-      constraints={video:{facingMode:"environment",width:{ideal:1280}},audio:false};
-    }
-    _live.stream=await navigator.mediaDevices.getUserMedia(constraints);
-    v.srcObject=_live.stream;
-    await v.play();
-
-    // If 0.5x requested but no ultra-wide exists, try to widen via zoom capability (min zoom).
-    if(_live.wide && !_cams.hasWide){
-      try{
-        const track=_live.stream.getVideoTracks()[0];
-        const caps=track.getCapabilities?track.getCapabilities():{};
-        if(caps.zoom && caps.zoom.min!=null){ await track.applyConstraints({advanced:[{zoom:caps.zoom.min}]}); }
-      }catch(_e){}
-      toast("No 0.5× lens on this phone — showing the widest it has");
-    }
-    loopAnalyze();
-  }catch(e){
-    console.error("camera failed",e);
-    const sig=document.getElementById("lsig");
-    if(sig) sig.textContent="Camera blocked — use Quick photo instead";
-    const co=document.getElementById("lcoach");
-    if(co) co.innerHTML="Couldn't open the live camera (permission denied or not supported on this phone). Tap <b>Back</b>, switch to <b>Quick photo</b>, and capture normally. Faces are still blurred.";
-  }
-}
-
-async function setWide(w){
-  _live.wide=w; localStorage.setItem("ng_wide", w?"1":"0");
-  // update the toggle buttons immediately
-  const zw=document.getElementById("zw"), zn=document.getElementById("zn");
-  if(zw&&zn){ zw.style.background=w?"#fff":"transparent"; zw.style.color=w?"#111":"#fff"; zn.style.background=!w?"#fff":"transparent"; zn.style.color=!w?"#111":"#fff"; }
-  await startLiveStream();
-}
-
-// analyse ~3x/sec: estimate visible cards + overlap, update the signal
-function loopAnalyze(){
-  const v=document.getElementById("lvid");
-  const work=document.getElementById("lwork");
-  const ov=document.getElementById("lov");
-  if(!v||!work) return;
-  const step=()=>{
-    if(view!=="live"){ return; }
-    if(v.videoWidth){
-      const w=320, h=Math.round(320*v.videoHeight/v.videoWidth);
-      work.width=w; work.height=h;
-      const wx=work.getContext("2d",{willReadFrequently:true});
-      wx.drawImage(v,0,0,w,h);
-      const res=analyzeCards(wx,w,h);
-      paintOverlay(ov,v,res);
-      updateSignal(res);
-    }
-    _live.raf=requestAnimationFrame(()=>setTimeout(step,300));
-  };
-  step();
-}
-
-// Colour card detector (approximate). Returns {counts, boxes, overlap}.
-function analyzeCards(ctx,w,h){
-  const img=ctx.getImageData(0,0,w,h);
-  const d=img.data;
-  // classify each pixel into A/B/C/D by HSV, build a label mask
-  const lab=new Uint8Array(w*h); // 0 none,1 A,2 B,3 C,4 D
-  for(let i=0,p=0;i<d.length;i+=4,p++){
-    const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255;
-    const mx=Math.max(r,g,b),mn=Math.min(r,g,b),df=mx-mn;
-    const s=mx===0?0:df/mx, val=mx;
-    if(s<0.45||val<0.40) continue;            // ignore washed-out / dark (saris, skin, bg)
-    let hue=0;
-    if(df>0){
-      if(mx===r) hue=((g-b)/df)%6;
-      else if(mx===g) hue=(b-r)/df+2;
-      else hue=(r-g)/df+4;
-    }
-    hue*=60; if(hue<0)hue+=360;
-    let cl=0;
-    if(hue<18||hue>=345) cl=1;                 // red A
-    else if(hue>=190&&hue<250) cl=2;           // blue B
-    else if(hue>=80&&hue<170) cl=3;            // green C
-    else if(hue>=40&&hue<70) cl=4;             // yellow D
-    lab[p]=cl;
-  }
-  // total card-coloured pixels (used for the overlap signal)
-  let cardPixels=0; for(let p=0;p<w*h;p++){ if(lab[p]) cardPixels++; }
-  // connected components per colour → card-sized blobs
-  const counts={A:0,B:0,C:0,D:0}, boxes=[];
-  const seen=new Uint8Array(w*h);
-  const minA=(w*h)*0.0012, maxA=(w*h)*0.05;
-  const names=["","A","B","C","D"];
-  const stack=[];
-  let resolvedCardPixels=0, mergedBlobs=0;
-  for(let p0=0;p0<w*h;p0++){
-    if(!lab[p0]||seen[p0]) continue;
-    const cl=lab[p0]; stack.length=0; stack.push(p0); seen[p0]=1;
-    let minx=w,miny=h,maxx=0,maxy=0,area=0;
-    while(stack.length){
-      const p=stack.pop(); area++;
-      const x=p%w,y=(p-x)/w;
-      if(x<minx)minx=x; if(x>maxx)maxx=x; if(y<miny)miny=y; if(y>maxy)maxy=y;
-      const nb=[p-1,p+1,p-w,p+w];
-      for(const q of nb){ if(q>=0&&q<w*h&&!seen[q]&&lab[q]===cl){ seen[q]=1; stack.push(q);} }
-    }
-    const bw=maxx-minx+1, bh=maxy-miny+1, ar=bw/bh, fill=area/(bw*bh);
-    if(area<minA) continue;                     // too small = noise
-    if(area>maxA){ mergedBlobs++; resolvedCardPixels+=area; continue; }  // huge blob = several cards merged
-    if(ar<0.4||ar>1.3){ if(area>minA*2){ mergedBlobs++; resolvedCardPixels+=area; } continue; } // odd shape = merged/overlap
-    if(fill<0.55){ mergedBlobs++; resolvedCardPixels+=area; continue; }
-    counts[names[cl]]++;
-    resolvedCardPixels+=area;
-    boxes.push({x:minx,y:miny,w:bw,h:bh,cl:names[cl]});
-  }
-  const total=counts.A+counts.B+counts.C+counts.D;
-  // OVERLAP SIGNAL: a lot of card colour on screen, but few clean rectangles
-  // resolved from it → cards are merging/overlapping (or being cut off).
-  // avgCardArea ~ typical single-card pixel area; expected cards from colour mass.
-  const avgCardArea = boxes.length ? (boxes.reduce((s,b)=>s+b.w*b.h,0)/boxes.length) : 0;
-  const impliedFromColour = avgCardArea ? (cardPixels/avgCardArea) : 0;
-  // if colour implies many more cards than we cleanly resolved, it's overlap
-  const overlap = (mergedBlobs>=2) || (impliedFromColour >= total + 3 && cardPixels > (w*h)*0.02);
-  return {counts,boxes,overlap,total,W:w,H:h,cardPixels,mergedBlobs,impliedFromColour:Math.round(impliedFromColour)};
-}
-
-function paintOverlay(ov,v,res){
-  const w=v.clientWidth, h=v.clientHeight;
-  ov.width=w; ov.height=h;
-  const cx=ov.getContext("2d");
-  cx.clearRect(0,0,w,h);
-  const sx=w/res.W, sy=h/res.H;
-  const COL={A:"#E53935",B:"#1E88E5",C:"#43A047",D:"#FDD835"};
-  cx.lineWidth=2;
-  res.boxes.forEach(b=>{ cx.strokeStyle=COL[b.cl]||"#fff"; cx.strokeRect(b.x*sx,b.y*sy,b.w*sx,b.h*sy); });
-}
-
-function updateSignal(res){
-  const sig=document.getElementById("lsig");
-  const coach=document.getElementById("lcoach");
-  if(!sig) return;
-  const t=res.total;
-  let bg,txt,tips=[];
-  if(t===0){
-    bg="rgba(120,120,120,.75)"; txt="Point at the raised cards…";
-    tips=["Ask everyone to hold ONE card high, facing you."];
-  }else if(res.overlap){
-    bg="rgba(200,60,30,.82)"; txt=`Seeing ~${t}+ cards · OVERLAPPING — wait`;
-    tips=["Cards are bunched together — some are hidden.","Ask back rows to STAND and lift cards higher.","Spread into a shallow arc, then shoot."];
-  }else if(t<6){
-    bg="rgba(200,150,20,.85)"; txt=`Seeing ~${t} cards — get more in frame`;
-    tips=["Step back so everyone fits.","Ask anyone not holding a card to raise one."];
-  }else{
-    bg="rgba(30,140,60,.85)"; txt=`Seeing ~${t} cards · looks clear — CAPTURE`;
-    tips=["Good spread. Tap Capture now.","Hold steady; avoid shooting into the sun."];
-  }
-  sig.style.background=bg; sig.textContent=txt;
-  coach.innerHTML=tips.map(s=>"• "+s).join("<br>")+`<br><span style="color:#999">Count is approximate — the exact A/B/C/D is read later from the saved photo.</span>`;
-}
-
-async function shootLive(){
-  const v=document.getElementById("lvid");
-  if(!v||!v.videoWidth){ toast("Camera not ready"); return; }
-  // grab a full frame from the live video
-  const full=document.createElement("canvas");
-  let fw=v.videoWidth, fh=v.videoHeight;
-  const maxW=1600; if(fw>maxW){ fh=Math.round(fh*maxW/fw); fw=maxW; }
-  full.width=fw; full.height=fh;
-  full.getContext("2d").drawImage(v,0,0,fw,fh);
-  toast("Blurring faces…");
-  const blob0=await new Promise(r=>full.toBlob(b=>r(b),"image/jpeg",0.9));
-  const {canvas,faces,ok}=await downscaleAndBlur(blob0,1600);
-  const blob=await new Promise(r=>canvas.toBlob(b=>r(b),"image/jpeg",0.82));
-  const qn=_live.qn;
-  if(!ok){
-    pendingBlurReview={qn,blob,faces};
-    stopLiveStream();
-    renderBlurWarn();
-    return;
-  }
-  await putPhoto(keyFor(phase,qn), blob);
-  CAP[keyFor(phase,qn)]=true; saveCAP();
-  toast(`Q${qn} ${phase} saved · ${faces} face${faces===1?'':'s'} blurred`);
-  closeLive();
-}
-
-function stopLiveStream(){
-  if(_live.raf) cancelAnimationFrame(_live.raf);
-  if(_live.stream){ _live.stream.getTracks().forEach(t=>t.stop()); _live.stream=null; }
-}
-function closeLive(){ stopLiveStream(); view="capture"; render(); }
-
+// ---------------- Capture (offline) ----------------
+// Opens the phone camera via a file input. The photo is downscaled on the
+// phone and saved to IndexedDB. No network, no model, no blur. Fully offline.
 let pendingQ=null;
 function takePhoto(qn){
   pendingQ=qn;
@@ -513,134 +238,27 @@ function takePhoto(qn){
   cam.value="";
   cam.onchange=async()=>{
     const file=cam.files[0]; if(!file) return;
-    toast("Blurring faces…");
-    // 1) downscale to a canvas  2) blur every detected face ON that canvas
-    //    Only the blurred result is ever stored — the original never leaves this step.
-    const {canvas,faces,ok} = await downscaleAndBlur(file, 1600);
-    const blob = await new Promise(r=>canvas.toBlob(b=>r(b),"image/jpeg",0.82));
-
-    if(!ok){
-      // Detector failed to load OR found no faces on a photo that may contain people.
-      // Fail safe: do NOT silently save a possibly-unblurred photo. Ask the coordinator.
-      pendingBlurReview = {qn, blob, faces};
-      renderBlurWarn();
-      return;
-    }
+    toast("Saving\u2026");
+    const blob=await downscale(file, 1600);
     await putPhoto(keyFor(phase,qn), blob);
     CAP[keyFor(phase,qn)]=true; saveCAP();
-    toast(`Q${qn} ${phase} saved · ${faces} face${faces===1?'':'s'} blurred`);
+    toast(`Q${qn} ${phase} saved`);
     render();
   };
   cam.click();
 }
 
-// When blur couldn't be confirmed, hold the photo and let the coordinator decide.
-let pendingBlurReview=null;
-function renderBlurWarn(){
-  const url=URL.createObjectURL(pendingBlurReview.blob);
-  main.innerHTML=`
-    <div class="card">
-      <h2 style="margin:0 0 4px;font-size:18px;color:var(--dred);">⚠ Faces not confirmed blurred</h2>
-      <p class="note">No faces were detected automatically on this photo. This can happen in dark back rows, or if the face-blur model hasn't loaded yet. Please check the photo below.</p>
-      <img class="thumb" src="${url}">
-      <p class="note">If faces ARE visible and should be hidden, choose <b>Retake</b>. If this photo shows only raised cards (no faces, or you're fine to keep it), choose <b>Keep anyway</b>.</p>
-      <button class="btn green" onclick="keepUnblurred()">Keep anyway</button>
-      <button class="btn ghost" style="margin-top:8px" onclick="retakeBlur()">Retake photo</button>
-    </div>`;
-  footer.innerHTML=`<button class="btn navy" onclick="view='capture';pendingBlurReview=null;render()">Cancel</button>`;
-}
-async function keepUnblurred(){
-  const {qn,blob}=pendingBlurReview;
-  await putPhoto(keyFor(phase,qn), blob);
-  CAP[keyFor(phase,qn)]=true; saveCAP();
-  pendingBlurReview=null;
-  toast(`Q${qn} ${phase} saved`);
-  view="capture"; render();
-}
-function retakeBlur(){ const qn=pendingBlurReview.qn; pendingBlurReview=null; view="capture"; render(); takePhoto(qn); }
-
-// ---------------- Face detection + blur ----------------
-// Loads MediaPipe FaceDetector once, on-device. Nothing is uploaded.
-const MP_VER="0.10.14";
-// Model is cached by the service worker after first online load, so field use is offline-safe.
-const FACE_MODEL_URL="https://huggingface.co/litert-community/MediaPipe-FaceDetector-BlazeFace-Short-Range/resolve/main/blaze_face_short_range.tflite";
-let _fd=null, _fdTried=false, _fdOk=false;
-async function ensureDetector(){
-  if(_fdTried) return _fdOk;
-  _fdTried=true;
-  try{
-    const vision = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`);
-    const { FaceDetector, FilesetResolver } = vision;
-    const fileset = await FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`);
-    _fd = await FaceDetector.createFromOptions(fileset, {
-      baseOptions:{ modelAssetPath: FACE_MODEL_URL },
-      runningMode:"IMAGE", minDetectionConfidence:0.35,
-    });
-    _fdOk=true;
-  }catch(e){ console.error("face detector load failed:", e); _fdOk=false; }
-  return _fdOk;
-}
-// Read a detection's box regardless of camelCase / snake_case naming across versions.
-function boxOf(d){
-  const b=d.boundingBox||d.bounding_box||{};
-  return {
-    x: (b.originX ?? b.origin_x ?? 0),
-    y: (b.originY ?? b.origin_y ?? 0),
-    w: (b.width ?? 0),
-    h: (b.height ?? 0),
-  };
-}
-
-// Returns {canvas, faces, ok}. ok=false means we could NOT be sure faces were hidden
-// (model didn't load, OR zero faces found — caller then asks the coordinator).
-async function downscaleAndBlur(file,maxW){
-  const img=await loadImage(file);
-  let {width,height}=img;
-  if(width>maxW){height=Math.round(height*maxW/width);width=maxW;}
-  const c=document.createElement("canvas");c.width=width;c.height=height;
-  const ctx=c.getContext("2d");
-  ctx.drawImage(img,0,0,width,height);
-
-  const haveDetector=await ensureDetector();
-  if(!haveDetector){ return {canvas:c, faces:0, ok:false}; }
-
-  let dets=[];
-  try{ const res=_fd.detect(c); dets=(res&&res.detections)||[]; }
-  catch(e){ console.error("detect error",e); return {canvas:c, faces:0, ok:false}; }
-
-  if(!dets.length){ return {canvas:c, faces:0, ok:false}; }
-
-  // Blur each face box (padded) by pixelating + heavy blur, drawn back onto the canvas.
-  for(const d of dets){
-    const b=boxOf(d);
-    const padX=b.w*0.25, padY=b.h*0.35;
-    let x=Math.max(0,Math.floor(b.x-padX));
-    let y=Math.max(0,Math.floor(b.y-padY));
-    let w=Math.min(width-x, Math.ceil(b.w+padX*2));
-    let h=Math.min(height-y, Math.ceil(b.h+padY*2));
-    if(w<=0||h<=0) continue;
-    blurRegion(ctx,c,x,y,w,h);
-  }
-  return {canvas:c, faces:dets.length, ok:true};
-}
-
-// Pixelate a region: shrink it tiny then scale back up (mosaic), then a soft blur pass.
-function blurRegion(ctx,canvas,x,y,w,h){
-  const small=document.createElement("canvas");
-  const sw=Math.max(3,Math.round(w/14)), sh=Math.max(3,Math.round(h/14));
-  small.width=sw; small.height=sh;
-  small.getContext("2d").drawImage(canvas,x,y,w,h,0,0,sw,sh);
-  ctx.save();
-  ctx.imageSmoothingEnabled=true;
-  try{ ctx.filter="blur(3px)"; }catch(_e){}
-  ctx.drawImage(small,0,0,sw,sh,x,y,w,h);
-  ctx.filter="none";
-  ctx.restore();
-}
-
-function loadImage(file){return new Promise((res)=>{
+// Downscale to keep storage light and photos readable. Pure canvas, offline.
+function downscale(file,maxW){return new Promise((res)=>{
   const img=new Image();const url=URL.createObjectURL(file);
-  img.onload=()=>{URL.revokeObjectURL(url);res(img);};
+  img.onload=()=>{
+    let {width,height}=img;
+    if(width>maxW){height=Math.round(height*maxW/width);width=maxW;}
+    const c=document.createElement("canvas");c.width=width;c.height=height;
+    c.getContext("2d").drawImage(img,0,0,width,height);
+    URL.revokeObjectURL(url);
+    c.toBlob(b=>res(b),"image/jpeg",0.82);
+  };
   img.src=url;
 });}
 
@@ -779,15 +397,12 @@ async function wipe(){
 // boot
 openDB().then(()=>{ if(S && !localStorage.getItem("ng_phase")) phase="PRE"; render(); });
 
-// Register service worker (makes the app installable + offline-capable).
-// Also warm up the face-blur model in the background so the first photo is fast.
+// Register service worker (makes the app installable + fully offline-capable).
 if("serviceWorker" in navigator){
   window.addEventListener("load",()=>{
     navigator.serviceWorker.register("sw.js").catch(e=>console.warn("SW register failed",e));
   });
 }
-// pre-load detector quietly (ignore failure — the capture flow handles it)
-setTimeout(()=>{ try{ ensureDetector(); }catch(_e){} }, 1500);
 </script>
 </body>
 </html>
